@@ -4,6 +4,8 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from club_platform.config import get_settings
+from club_platform.db.base import Base
+from club_platform.modules.activity_log.models import ActivityLog
 
 config = context.config
 if config.config_file_name is not None:
@@ -11,7 +13,7 @@ if config.config_file_name is not None:
 
 database_url = get_settings().database_url
 config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
