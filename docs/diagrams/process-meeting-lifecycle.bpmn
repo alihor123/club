@@ -1,0 +1,575 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_BP03"
+                  targetNamespace="http://clubs-platform.local/bpmn/BP03">
+
+  <bpmn:collaboration id="Collaboration_BP03">
+    <bpmn:participant id="Participant_Member" name="Участник клуба" processRef="Process_Member" />
+    <bpmn:participant id="Participant_MeetingMgmt" name="Управление встречей" processRef="Process_MeetingMgmt" />
+
+    <bpmn:messageFlow id="MessageFlow_NewMeeting" name="Уведомление о новой встрече (BP04)" sourceRef="SendTask_NotifyNewMeeting" targetRef="StartEvent_MemberNotified" />
+    <bpmn:messageFlow id="MessageFlow_RegisterReq" name="Запрос на запись" sourceRef="UserTask_RegisterMeeting" targetRef="IntermediateCatchEvent_RegRequest" />
+    <bpmn:messageFlow id="MessageFlow_Cancelled" name="Уведомление об отмене (BP04)" sourceRef="SendTask_NotifyCancelled" targetRef="IntermediateCatchEvent_MeetingUpdate" />
+    <bpmn:messageFlow id="MessageFlow_RosterChanged" name="Уведомление об изменении списка (BP04)" sourceRef="ServiceTask_UpdateRoster" targetRef="IntermediateCatchEvent_MeetingUpdate" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_Member" name="Участие члена клуба во встрече" isExecutable="false">
+    <bpmn:startEvent id="StartEvent_MemberNotified" name="Получено уведомление о новой встрече">
+      <bpmn:outgoing>Flow_M1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_NewMeeting" />
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="UserTask_RegisterMeeting" name="Записаться на встречу (или отменить свою запись)">
+      <bpmn:incoming>Flow_M1</bpmn:incoming>
+      <bpmn:outgoing>Flow_M2</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:intermediateCatchEvent id="IntermediateCatchEvent_MeetingUpdate" name="Получен статус встречи или уведомление">
+      <bpmn:incoming>Flow_M2</bpmn:incoming>
+      <bpmn:outgoing>Flow_M3</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_MeetingUpdate" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_MemberStatus" name="Встреча состоится и запись активна?">
+      <bpmn:incoming>Flow_M3</bpmn:incoming>
+      <bpmn:outgoing>Flow_M_Attend</bpmn:outgoing>
+      <bpmn:outgoing>Flow_M_Cancel</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:manualTask id="ManualTask_AttendMeeting" name="Участвовать во встрече">
+      <bpmn:incoming>Flow_M_Attend</bpmn:incoming>
+      <bpmn:outgoing>Flow_M4</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:endEvent id="EndEvent_MemberDone" name="Участие завершено">
+      <bpmn:incoming>Flow_M4</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="EndEvent_MemberCancelled" name="Участие отменено">
+      <bpmn:incoming>Flow_M_Cancel</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_M1" sourceRef="StartEvent_MemberNotified" targetRef="UserTask_RegisterMeeting" />
+    <bpmn:sequenceFlow id="Flow_M2" sourceRef="UserTask_RegisterMeeting" targetRef="IntermediateCatchEvent_MeetingUpdate" />
+    <bpmn:sequenceFlow id="Flow_M3" sourceRef="IntermediateCatchEvent_MeetingUpdate" targetRef="ExclusiveGateway_MemberStatus" />
+    <bpmn:sequenceFlow id="Flow_M_Attend" name="Да" sourceRef="ExclusiveGateway_MemberStatus" targetRef="ManualTask_AttendMeeting" />
+    <bpmn:sequenceFlow id="Flow_M_Cancel" name="Нет (отменена / исключён)" sourceRef="ExclusiveGateway_MemberStatus" targetRef="EndEvent_MemberCancelled" />
+    <bpmn:sequenceFlow id="Flow_M4" sourceRef="ManualTask_AttendMeeting" targetRef="EndEvent_MemberDone" />
+  </bpmn:process>
+
+  <bpmn:process id="Process_MeetingMgmt" name="Организация, проведение и отмена встречи" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_MeetingMgmt">
+      <bpmn:lane id="Lane_Platform" name="Платформа">
+        <bpmn:flowNodeRef>ServiceTask_PublishCalendar</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_NotifyNewMeeting</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>IntermediateCatchEvent_RegRequest</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_ValidateReg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_RegValid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_RejectReg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_RegRejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_SaveReg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_MarkCancelled</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_NotifyCancelled</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_MeetingCancelled</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_UpdateRoster</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_LogAttendance</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_MeetingDone</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Organizer" name="Организатор / Ведущий">
+        <bpmn:flowNodeRef>StartEvent_OrgStart</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>UserTask_CreateMeeting</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_ActionBranch</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>UserTask_CancelMeeting</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>UserTask_ManageRoster</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_NeedReason</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>UserTask_EnterReason</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_ConductMerge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ManualTask_ConductMeeting</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>UserTask_MarkAttendance</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="StartEvent_OrgStart" name="Потребность провести встречу">
+      <bpmn:outgoing>Flow_O1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="UserTask_CreateMeeting" name="Создать встречу (дата, формат, место или ссылка)">
+      <bpmn:incoming>Flow_O1</bpmn:incoming>
+      <bpmn:outgoing>Flow_O2</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="ServiceTask_PublishCalendar" name="Опубликовать встречу в календаре клуба">
+      <bpmn:incoming>Flow_O2</bpmn:incoming>
+      <bpmn:outgoing>Flow_O3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="SendTask_NotifyNewMeeting" name="Поставить уведомления участникам (BP04)">
+      <bpmn:incoming>Flow_O3</bpmn:incoming>
+      <bpmn:outgoing>Flow_O4</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:intermediateCatchEvent id="IntermediateCatchEvent_RegRequest" name="Получен запрос записи">
+      <bpmn:incoming>Flow_O4</bpmn:incoming>
+      <bpmn:outgoing>Flow_O5</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_RegReq" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:serviceTask id="ServiceTask_ValidateReg" name="Проверить членство в клубе и отсутствие дубля">
+      <bpmn:incoming>Flow_O5</bpmn:incoming>
+      <bpmn:outgoing>Flow_O6</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_RegValid" name="Запись допустима?">
+      <bpmn:incoming>Flow_O6</bpmn:incoming>
+      <bpmn:outgoing>Flow_O_RegYes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_O_RegNo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="SendTask_RejectReg" name="Отклонить запись с пояснением">
+      <bpmn:incoming>Flow_O_RegNo</bpmn:incoming>
+      <bpmn:outgoing>Flow_O7</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_RegRejected" name="Запись отклонена">
+      <bpmn:incoming>Flow_O7</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="ServiceTask_SaveReg" name="Зафиксировать запись в списке встречи">
+      <bpmn:incoming>Flow_O_RegYes</bpmn:incoming>
+      <bpmn:outgoing>Flow_O8</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_ActionBranch" name="Сценарий до начала / во время встречи">
+      <bpmn:incoming>Flow_O8</bpmn:incoming>
+      <bpmn:outgoing>Flow_O_Cancel</bpmn:outgoing>
+      <bpmn:outgoing>Flow_O_Roster</bpmn:outgoing>
+      <bpmn:outgoing>Flow_O_Conduct</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="UserTask_CancelMeeting" name="Отменить встречу до её начала">
+      <bpmn:incoming>Flow_O_Cancel</bpmn:incoming>
+      <bpmn:outgoing>Flow_O9</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="ServiceTask_MarkCancelled" name="Перевести встречу в «отменена» и закрыть записи">
+      <bpmn:incoming>Flow_O9</bpmn:incoming>
+      <bpmn:outgoing>Flow_O10</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="SendTask_NotifyCancelled" name="Поставить уведомления записавшимся (BP04)">
+      <bpmn:incoming>Flow_O10</bpmn:incoming>
+      <bpmn:outgoing>Flow_O11</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_MeetingCancelled" name="Встреча отменена">
+      <bpmn:incoming>Flow_O11</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:userTask id="UserTask_ManageRoster" name="Добавить участника (в т.ч. сверх лимита) или исключить">
+      <bpmn:incoming>Flow_O_Roster</bpmn:incoming>
+      <bpmn:outgoing>Flow_O12</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_NeedReason" name="Исключение за ≤24 ч или во время?">
+      <bpmn:incoming>Flow_O12</bpmn:incoming>
+      <bpmn:outgoing>Flow_O_ReasonYes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_O_ReasonNo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="UserTask_EnterReason" name="Указать обязательную причину исключения">
+      <bpmn:incoming>Flow_O_ReasonYes</bpmn:incoming>
+      <bpmn:outgoing>Flow_O13</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="ServiceTask_UpdateRoster" name="Обновить список и поставить уведомление (BP04)">
+      <bpmn:incoming>Flow_O_ReasonNo</bpmn:incoming>
+      <bpmn:incoming>Flow_O13</bpmn:incoming>
+      <bpmn:outgoing>Flow_O14</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_ConductMerge">
+      <bpmn:incoming>Flow_O_Conduct</bpmn:incoming>
+      <bpmn:incoming>Flow_O14</bpmn:incoming>
+      <bpmn:outgoing>Flow_O15</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:manualTask id="ManualTask_ConductMeeting" name="Провести встречу (при необходимости завершить досрочно)">
+      <bpmn:incoming>Flow_O15</bpmn:incoming>
+      <bpmn:outgoing>Flow_O16</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:userTask id="UserTask_MarkAttendance" name="Отметить фактическое посещение участников">
+      <bpmn:incoming>Flow_O16</bpmn:incoming>
+      <bpmn:outgoing>Flow_O17</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="ServiceTask_LogAttendance" name="Записать посещение в журнал для 6-месячной отчётности">
+      <bpmn:incoming>Flow_O17</bpmn:incoming>
+      <bpmn:outgoing>Flow_O18</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="EndEvent_MeetingDone" name="Встреча проведена и учтена">
+      <bpmn:incoming>Flow_O18</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_O1" sourceRef="StartEvent_OrgStart" targetRef="UserTask_CreateMeeting" />
+    <bpmn:sequenceFlow id="Flow_O2" sourceRef="UserTask_CreateMeeting" targetRef="ServiceTask_PublishCalendar" />
+    <bpmn:sequenceFlow id="Flow_O3" sourceRef="ServiceTask_PublishCalendar" targetRef="SendTask_NotifyNewMeeting" />
+    <bpmn:sequenceFlow id="Flow_O4" sourceRef="SendTask_NotifyNewMeeting" targetRef="IntermediateCatchEvent_RegRequest" />
+    <bpmn:sequenceFlow id="Flow_O5" sourceRef="IntermediateCatchEvent_RegRequest" targetRef="ServiceTask_ValidateReg" />
+    <bpmn:sequenceFlow id="Flow_O6" sourceRef="ServiceTask_ValidateReg" targetRef="ExclusiveGateway_RegValid" />
+    <bpmn:sequenceFlow id="Flow_O_RegYes" name="Да" sourceRef="ExclusiveGateway_RegValid" targetRef="ServiceTask_SaveReg" />
+    <bpmn:sequenceFlow id="Flow_O_RegNo" name="Нет" sourceRef="ExclusiveGateway_RegValid" targetRef="SendTask_RejectReg" />
+    <bpmn:sequenceFlow id="Flow_O7" sourceRef="SendTask_RejectReg" targetRef="EndEvent_RegRejected" />
+    <bpmn:sequenceFlow id="Flow_O8" sourceRef="ServiceTask_SaveReg" targetRef="ExclusiveGateway_ActionBranch" />
+    <bpmn:sequenceFlow id="Flow_O_Cancel" name="Отмена до начала" sourceRef="ExclusiveGateway_ActionBranch" targetRef="UserTask_CancelMeeting" />
+    <bpmn:sequenceFlow id="Flow_O9" sourceRef="UserTask_CancelMeeting" targetRef="ServiceTask_MarkCancelled" />
+    <bpmn:sequenceFlow id="Flow_O10" sourceRef="ServiceTask_MarkCancelled" targetRef="SendTask_NotifyCancelled" />
+    <bpmn:sequenceFlow id="Flow_O11" sourceRef="SendTask_NotifyCancelled" targetRef="EndEvent_MeetingCancelled" />
+    <bpmn:sequenceFlow id="Flow_O_Roster" name="Управление списком" sourceRef="ExclusiveGateway_ActionBranch" targetRef="UserTask_ManageRoster" />
+    <bpmn:sequenceFlow id="Flow_O12" sourceRef="UserTask_ManageRoster" targetRef="ExclusiveGateway_NeedReason" />
+    <bpmn:sequenceFlow id="Flow_O_ReasonYes" name="Да" sourceRef="ExclusiveGateway_NeedReason" targetRef="UserTask_EnterReason" />
+    <bpmn:sequenceFlow id="Flow_O_ReasonNo" name="Нет" sourceRef="ExclusiveGateway_NeedReason" targetRef="ServiceTask_UpdateRoster" />
+    <bpmn:sequenceFlow id="Flow_O13" sourceRef="UserTask_EnterReason" targetRef="ServiceTask_UpdateRoster" />
+    <bpmn:sequenceFlow id="Flow_O14" sourceRef="ServiceTask_UpdateRoster" targetRef="ExclusiveGateway_ConductMerge" />
+    <bpmn:sequenceFlow id="Flow_O_Conduct" name="Проведение встречи" sourceRef="ExclusiveGateway_ActionBranch" targetRef="ExclusiveGateway_ConductMerge" />
+    <bpmn:sequenceFlow id="Flow_O15" sourceRef="ExclusiveGateway_ConductMerge" targetRef="ManualTask_ConductMeeting" />
+    <bpmn:sequenceFlow id="Flow_O16" sourceRef="ManualTask_ConductMeeting" targetRef="UserTask_MarkAttendance" />
+    <bpmn:sequenceFlow id="Flow_O17" sourceRef="UserTask_MarkAttendance" targetRef="ServiceTask_LogAttendance" />
+    <bpmn:sequenceFlow id="Flow_O18" sourceRef="ServiceTask_LogAttendance" targetRef="EndEvent_MeetingDone" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_BP03">
+    <bpmndi:BPMNPlane id="BPMNPlane_BP03" bpmnElement="Collaboration_BP03">
+
+      <bpmndi:BPMNShape id="Shape_Participant_Member" bpmnElement="Participant_Member" isHorizontal="true">
+        <dc:Bounds x="160" y="60" width="2140" height="250" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_StartEvent_MemberNotified" bpmnElement="StartEvent_MemberNotified">
+        <dc:Bounds x="554" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_RegisterMeeting" bpmnElement="UserTask_RegisterMeeting">
+        <dc:Bounds x="650" y="112" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_IntermediateCatchEvent_MeetingUpdate" bpmnElement="IntermediateCatchEvent_MeetingUpdate">
+        <dc:Bounds x="1507" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_MemberStatus" bpmnElement="ExclusiveGateway_MemberStatus" isMarkerVisible="true">
+        <dc:Bounds x="1610" y="125" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ManualTask_AttendMeeting" bpmnElement="ManualTask_AttendMeeting">
+        <dc:Bounds x="1740" y="112" width="145" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_MemberDone" bpmnElement="EndEvent_MemberDone">
+        <dc:Bounds x="1950" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_MemberCancelled" bpmnElement="EndEvent_MemberCancelled">
+        <dc:Bounds x="1617" y="232" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Participant_MeetingMgmt" bpmnElement="Participant_MeetingMgmt" isHorizontal="true">
+        <dc:Bounds x="160" y="370" width="2140" height="690" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Lane_Platform" bpmnElement="Lane_Platform" isHorizontal="true">
+        <dc:Bounds x="190" y="370" width="2110" height="340" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Lane_Organizer" bpmnElement="Lane_Organizer" isHorizontal="true">
+        <dc:Bounds x="190" y="710" width="2110" height="350" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_StartEvent_OrgStart" bpmnElement="StartEvent_OrgStart">
+        <dc:Bounds x="225" y="852" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_CreateMeeting" bpmnElement="UserTask_CreateMeeting">
+        <dc:Bounds x="315" y="832" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_PublishCalendar" bpmnElement="ServiceTask_PublishCalendar">
+        <dc:Bounds x="315" y="425" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_NotifyNewMeeting" bpmnElement="SendTask_NotifyNewMeeting">
+        <dc:Bounds x="500" y="425" width="145" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_IntermediateCatchEvent_RegRequest" bpmnElement="IntermediateCatchEvent_RegRequest">
+        <dc:Bounds x="707" y="445" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_ValidateReg" bpmnElement="ServiceTask_ValidateReg">
+        <dc:Bounds x="790" y="425" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_RegValid" bpmnElement="ExclusiveGateway_RegValid" isMarkerVisible="true">
+        <dc:Bounds x="990" y="438" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_RejectReg" bpmnElement="SendTask_RejectReg">
+        <dc:Bounds x="850" y="585" width="145" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_RegRejected" bpmnElement="EndEvent_RegRejected">
+        <dc:Bounds x="1040" y="605" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_SaveReg" bpmnElement="ServiceTask_SaveReg">
+        <dc:Bounds x="1095" y="425" width="145" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_ActionBranch" bpmnElement="ExclusiveGateway_ActionBranch" isMarkerVisible="true">
+        <dc:Bounds x="1142" y="845" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_CancelMeeting" bpmnElement="UserTask_CancelMeeting">
+        <dc:Bounds x="1250" y="730" width="145" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_MarkCancelled" bpmnElement="ServiceTask_MarkCancelled">
+        <dc:Bounds x="1250" y="425" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_NotifyCancelled" bpmnElement="SendTask_NotifyCancelled">
+        <dc:Bounds x="1450" y="425" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_MeetingCancelled" bpmnElement="EndEvent_MeetingCancelled">
+        <dc:Bounds x="1655" y="445" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_ManageRoster" bpmnElement="UserTask_ManageRoster">
+        <dc:Bounds x="1250" y="832" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_NeedReason" bpmnElement="ExclusiveGateway_NeedReason" isMarkerVisible="true">
+        <dc:Bounds x="1455" y="845" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_EnterReason" bpmnElement="UserTask_EnterReason">
+        <dc:Bounds x="1405" y="950" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_UpdateRoster" bpmnElement="ServiceTask_UpdateRoster">
+        <dc:Bounds x="1570" y="585" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_ConductMerge" bpmnElement="ExclusiveGateway_ConductMerge" isMarkerVisible="true">
+        <dc:Bounds x="1620" y="845" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ManualTask_ConductMeeting" bpmnElement="ManualTask_ConductMeeting">
+        <dc:Bounds x="1740" y="832" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_MarkAttendance" bpmnElement="UserTask_MarkAttendance">
+        <dc:Bounds x="1950" y="832" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_LogAttendance" bpmnElement="ServiceTask_LogAttendance">
+        <dc:Bounds x="1950" y="425" width="155" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_MeetingDone" bpmnElement="EndEvent_MeetingDone">
+        <dc:Bounds x="2170" y="445" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_M1" bpmnElement="Flow_M1">
+        <di:waypoint x="590" y="150" />
+        <di:waypoint x="650" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_M2" bpmnElement="Flow_M2">
+        <di:waypoint x="800" y="150" />
+        <di:waypoint x="1507" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_M3" bpmnElement="Flow_M3">
+        <di:waypoint x="1543" y="150" />
+        <di:waypoint x="1610" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_M_Attend" bpmnElement="Flow_M_Attend">
+        <di:waypoint x="1660" y="150" />
+        <di:waypoint x="1740" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_M_Cancel" bpmnElement="Flow_M_Cancel">
+        <di:waypoint x="1635" y="175" />
+        <di:waypoint x="1635" y="232" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_M4" bpmnElement="Flow_M4">
+        <di:waypoint x="1885" y="150" />
+        <di:waypoint x="1950" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O1" bpmnElement="Flow_O1">
+        <di:waypoint x="261" y="870" />
+        <di:waypoint x="315" y="870" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O2" bpmnElement="Flow_O2">
+        <di:waypoint x="390" y="832" />
+        <di:waypoint x="390" y="501" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O3" bpmnElement="Flow_O3">
+        <di:waypoint x="465" y="463" />
+        <di:waypoint x="500" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O4" bpmnElement="Flow_O4">
+        <di:waypoint x="645" y="463" />
+        <di:waypoint x="707" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O5" bpmnElement="Flow_O5">
+        <di:waypoint x="743" y="463" />
+        <di:waypoint x="790" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O6" bpmnElement="Flow_O6">
+        <di:waypoint x="940" y="463" />
+        <di:waypoint x="990" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O_RegYes" bpmnElement="Flow_O_RegYes">
+        <di:waypoint x="1040" y="463" />
+        <di:waypoint x="1095" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O_RegNo" bpmnElement="Flow_O_RegNo">
+        <di:waypoint x="1015" y="488" />
+        <di:waypoint x="1015" y="545" />
+        <di:waypoint x="922" y="545" />
+        <di:waypoint x="922" y="585" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O7" bpmnElement="Flow_O7">
+        <di:waypoint x="995" y="623" />
+        <di:waypoint x="1040" y="623" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O8" bpmnElement="Flow_O8">
+        <di:waypoint x="1167" y="501" />
+        <di:waypoint x="1167" y="845" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O_Cancel" bpmnElement="Flow_O_Cancel">
+        <di:waypoint x="1167" y="845" />
+        <di:waypoint x="1167" y="768" />
+        <di:waypoint x="1250" y="768" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O9" bpmnElement="Flow_O9">
+        <di:waypoint x="1325" y="730" />
+        <di:waypoint x="1325" y="501" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O10" bpmnElement="Flow_O10">
+        <di:waypoint x="1400" y="463" />
+        <di:waypoint x="1450" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O11" bpmnElement="Flow_O11">
+        <di:waypoint x="1600" y="463" />
+        <di:waypoint x="1655" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O_Roster" bpmnElement="Flow_O_Roster">
+        <di:waypoint x="1192" y="870" />
+        <di:waypoint x="1250" y="870" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O12" bpmnElement="Flow_O12">
+        <di:waypoint x="1400" y="870" />
+        <di:waypoint x="1455" y="870" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O_ReasonYes" bpmnElement="Flow_O_ReasonYes">
+        <di:waypoint x="1480" y="895" />
+        <di:waypoint x="1480" y="950" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O_ReasonNo" bpmnElement="Flow_O_ReasonNo">
+        <di:waypoint x="1480" y="845" />
+        <di:waypoint x="1480" y="623" />
+        <di:waypoint x="1570" y="623" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O13" bpmnElement="Flow_O13">
+        <di:waypoint x="1555" y="988" />
+        <di:waypoint x="1590" y="988" />
+        <di:waypoint x="1590" y="661" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O14" bpmnElement="Flow_O14">
+        <di:waypoint x="1645" y="661" />
+        <di:waypoint x="1645" y="845" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O_Conduct" bpmnElement="Flow_O_Conduct">
+        <di:waypoint x="1167" y="895" />
+        <di:waypoint x="1167" y="1040" />
+        <di:waypoint x="1645" y="1040" />
+        <di:waypoint x="1645" y="895" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O15" bpmnElement="Flow_O15">
+        <di:waypoint x="1670" y="870" />
+        <di:waypoint x="1740" y="870" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O16" bpmnElement="Flow_O16">
+        <di:waypoint x="1890" y="870" />
+        <di:waypoint x="1950" y="870" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O17" bpmnElement="Flow_O17">
+        <di:waypoint x="2025" y="832" />
+        <di:waypoint x="2025" y="501" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_O18" bpmnElement="Flow_O18">
+        <di:waypoint x="2105" y="463" />
+        <di:waypoint x="2170" y="463" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_NewMeeting" bpmnElement="MessageFlow_NewMeeting">
+        <di:waypoint x="572" y="425" />
+        <di:waypoint x="572" y="168" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_RegisterReq" bpmnElement="MessageFlow_RegisterReq">
+        <di:waypoint x="725" y="188" />
+        <di:waypoint x="725" y="445" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_Cancelled" bpmnElement="MessageFlow_Cancelled">
+        <di:waypoint x="1525" y="425" />
+        <di:waypoint x="1525" y="168" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_RosterChanged" bpmnElement="MessageFlow_RosterChanged">
+        <di:waypoint x="1720" y="623" />
+        <di:waypoint x="1760" y="623" />
+        <di:waypoint x="1760" y="340" />
+        <di:waypoint x="1535" y="340" />
+        <di:waypoint x="1535" y="166" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

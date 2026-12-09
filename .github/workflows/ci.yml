@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: club_user
+          POSTGRES_PASSWORD: change-me
+          POSTGRES_DB: clubdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U club_user -d clubdb"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://club_user:change-me@localhost:5432/clubdb
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Check import boundaries
+        run: uv run lint-imports
+      - name: Run unit tests
+        run: uv run pytest
+      - name: Apply migrations to a clean database
+        run: uv run alembic upgrade head
+      - name: Start API and check database health
+        run: |
+          uv run uvicorn club_platform.main:app --host 127.0.0.1 --port 8000 &
+          for attempt in {1..20}; do
+            if curl --fail http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1

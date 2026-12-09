@@ -1,0 +1,571 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_BP02"
+                  targetNamespace="http://clubs-platform.local/bpmn/BP02">
+
+  <bpmn:collaboration id="Collaboration_BP02">
+    <bpmn:participant id="Participant_User" name="Пользователь" processRef="Process_User" />
+    <bpmn:participant id="Participant_PlatformClub" name="Платформа и модерация клуба" processRef="Process_PlatformClub" />
+
+    <bpmn:messageFlow id="MessageFlow_Login" name="Вход через VK ID / Яндекс ID" sourceRef="UserTask_Login" targetRef="StartEvent_LoginReceived" />
+    <bpmn:messageFlow id="MessageFlow_AuthOk" name="Сессия открыта" sourceRef="SendTask_ConfirmAuth" targetRef="IntermediateCatchEvent_AuthStatus" />
+    <bpmn:messageFlow id="MessageFlow_AuthDenied" name="Отказ (возраст &lt; 16 лет)" sourceRef="SendTask_RejectAge16" targetRef="IntermediateCatchEvent_AuthStatus" />
+    <bpmn:messageFlow id="MessageFlow_SelectClub" name="Запрос на вступление в клуб" sourceRef="UserTask_SelectClub" targetRef="IntermediateCatchEvent_ClubSelected" />
+    <bpmn:messageFlow id="MessageFlow_ClubAgeDenied" name="Отказ по возрасту клуба" sourceRef="SendTask_RejectClubAge" targetRef="IntermediateCatchEvent_Decision" />
+    <bpmn:messageFlow id="MessageFlow_Joined" name="Уведомление о вступлении" sourceRef="SendTask_NotifyJoined" targetRef="IntermediateCatchEvent_Decision" />
+    <bpmn:messageFlow id="MessageFlow_AppRejected" name="Уведомление об отказе" sourceRef="SendTask_NotifyAppRejected" targetRef="IntermediateCatchEvent_Decision" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_User" name="Действия пользователя при регистрации и вступлении" isExecutable="false">
+    <bpmn:startEvent id="StartEvent_UserStart" name="Желание вступить в клуб">
+      <bpmn:outgoing>Flow_U1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="UserTask_Login" name="Войти через VK ID или Яндекс ID">
+      <bpmn:incoming>Flow_U1</bpmn:incoming>
+      <bpmn:outgoing>Flow_U2</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:intermediateCatchEvent id="IntermediateCatchEvent_AuthStatus" name="Получен результат входа">
+      <bpmn:incoming>Flow_U2</bpmn:incoming>
+      <bpmn:outgoing>Flow_U3</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_AuthStatus" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_AuthPassed" name="Вход разрешён?">
+      <bpmn:incoming>Flow_U3</bpmn:incoming>
+      <bpmn:outgoing>Flow_U_AuthYes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_U_AuthNo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:endEvent id="EndEvent_UserAuthDenied" name="Отказ в регистрации">
+      <bpmn:incoming>Flow_U_AuthNo</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:userTask id="UserTask_SelectClub" name="Выбрать клуб в каталоге или перейти по ссылке">
+      <bpmn:incoming>Flow_U_AuthYes</bpmn:incoming>
+      <bpmn:outgoing>Flow_U4</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:intermediateCatchEvent id="IntermediateCatchEvent_Decision" name="Получено уведомление о результате">
+      <bpmn:incoming>Flow_U4</bpmn:incoming>
+      <bpmn:outgoing>Flow_U5</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_JoinDecision" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:userTask id="UserTask_ReadResult" name="Ознакомиться с результатом вступления">
+      <bpmn:incoming>Flow_U5</bpmn:incoming>
+      <bpmn:outgoing>Flow_U6</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:endEvent id="EndEvent_UserEnd" name="Процесс завершён">
+      <bpmn:incoming>Flow_U6</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_U1" sourceRef="StartEvent_UserStart" targetRef="UserTask_Login" />
+    <bpmn:sequenceFlow id="Flow_U2" sourceRef="UserTask_Login" targetRef="IntermediateCatchEvent_AuthStatus" />
+    <bpmn:sequenceFlow id="Flow_U3" sourceRef="IntermediateCatchEvent_AuthStatus" targetRef="ExclusiveGateway_AuthPassed" />
+    <bpmn:sequenceFlow id="Flow_U_AuthYes" name="Да" sourceRef="ExclusiveGateway_AuthPassed" targetRef="UserTask_SelectClub" />
+    <bpmn:sequenceFlow id="Flow_U_AuthNo" name="Нет" sourceRef="ExclusiveGateway_AuthPassed" targetRef="EndEvent_UserAuthDenied" />
+    <bpmn:sequenceFlow id="Flow_U4" sourceRef="UserTask_SelectClub" targetRef="IntermediateCatchEvent_Decision" />
+    <bpmn:sequenceFlow id="Flow_U5" sourceRef="IntermediateCatchEvent_Decision" targetRef="UserTask_ReadResult" />
+    <bpmn:sequenceFlow id="Flow_U6" sourceRef="UserTask_ReadResult" targetRef="EndEvent_UserEnd" />
+  </bpmn:process>
+
+  <bpmn:process id="Process_PlatformClub" name="Проверка возраста и обработка вступления в клуб" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_PlatformClub">
+      <bpmn:lane id="Lane_Platform" name="Платформа">
+        <bpmn:flowNodeRef>StartEvent_LoginReceived</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_CheckAge16</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_Age16Ok</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_RejectAge16</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Age16Denied</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_ConfirmAuth</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>IntermediateCatchEvent_ClubSelected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_CheckClubAge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_ClubAgeOk</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_RejectClubAge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_ClubAgeDenied</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_ClubMode</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_CreateApplication</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_JoinMerge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_GrantMembership</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_NotifyJoined</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Joined</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_NotifyAppRejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_AppRejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_ClubMod" name="Создатель / Модератор клуба">
+        <bpmn:flowNodeRef>UserTask_ReviewApplication</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_AppApproved</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="StartEvent_LoginReceived" name="Получен запрос входа">
+      <bpmn:outgoing>Flow_PC1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_LoginReq" />
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="ServiceTask_CheckAge16" name="Проверить подтверждённый возраст ≥ 16 лет">
+      <bpmn:incoming>Flow_PC1</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_Age16Ok" name="Возраст ≥ 16 лет?">
+      <bpmn:incoming>Flow_PC2</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC_Age16Yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_PC_Age16No</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="SendTask_RejectAge16" name="Отказать в регистрации с указанием причины">
+      <bpmn:incoming>Flow_PC_Age16No</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC3</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_Age16Denied" name="Регистрация отклонена">
+      <bpmn:incoming>Flow_PC3</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sendTask id="SendTask_ConfirmAuth" name="Создать или открыть профиль и сессию">
+      <bpmn:incoming>Flow_PC_Age16Yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC4</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:intermediateCatchEvent id="IntermediateCatchEvent_ClubSelected" name="Получен запрос на вступление">
+      <bpmn:incoming>Flow_PC4</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC5</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_ClubSel" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:serviceTask id="ServiceTask_CheckClubAge" name="Проверить возрастной диапазон клуба">
+      <bpmn:incoming>Flow_PC5</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC6</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_ClubAgeOk" name="Возраст подходит?">
+      <bpmn:incoming>Flow_PC6</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC_ClubAgeYes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_PC_ClubAgeNo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sendTask id="SendTask_RejectClubAge" name="Отказать во вступлении с указанием причины">
+      <bpmn:incoming>Flow_PC_ClubAgeNo</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC7</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_ClubAgeDenied" name="Вступление отклонено">
+      <bpmn:incoming>Flow_PC7</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_ClubMode" name="Режим клуба?">
+      <bpmn:incoming>Flow_PC_ClubAgeYes</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC_Open</bpmn:outgoing>
+      <bpmn:outgoing>Flow_PC_Closed</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="ServiceTask_CreateApplication" name="Зарегистрировать заявку в закрытый клуб">
+      <bpmn:incoming>Flow_PC_Closed</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC8</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:userTask id="UserTask_ReviewApplication" name="Рассмотреть заявку пользователя">
+      <bpmn:incoming>Flow_PC8</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC9</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_AppApproved" name="Заявка одобрена?">
+      <bpmn:incoming>Flow_PC9</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC_AppYes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_PC_AppNo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_JoinMerge">
+      <bpmn:incoming>Flow_PC_Open</bpmn:incoming>
+      <bpmn:incoming>Flow_PC_AppYes</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="ServiceTask_GrantMembership" name="Оформить членство в клубе">
+      <bpmn:incoming>Flow_PC10</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC11</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="SendTask_NotifyJoined" name="Уведомить пользователя о вступлении">
+      <bpmn:incoming>Flow_PC11</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC12</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_Joined" name="Членство оформлено">
+      <bpmn:incoming>Flow_PC12</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sendTask id="SendTask_NotifyAppRejected" name="Уведомить пользователя об отказе по заявке">
+      <bpmn:incoming>Flow_PC_AppNo</bpmn:incoming>
+      <bpmn:outgoing>Flow_PC13</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_AppRejected" name="Заявка отклонена">
+      <bpmn:incoming>Flow_PC13</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_PC1" sourceRef="StartEvent_LoginReceived" targetRef="ServiceTask_CheckAge16" />
+    <bpmn:sequenceFlow id="Flow_PC2" sourceRef="ServiceTask_CheckAge16" targetRef="ExclusiveGateway_Age16Ok" />
+    <bpmn:sequenceFlow id="Flow_PC_Age16Yes" name="Да" sourceRef="ExclusiveGateway_Age16Ok" targetRef="SendTask_ConfirmAuth" />
+    <bpmn:sequenceFlow id="Flow_PC_Age16No" name="Нет (&lt; 16 или нет данных)" sourceRef="ExclusiveGateway_Age16Ok" targetRef="SendTask_RejectAge16" />
+    <bpmn:sequenceFlow id="Flow_PC3" sourceRef="SendTask_RejectAge16" targetRef="EndEvent_Age16Denied" />
+    <bpmn:sequenceFlow id="Flow_PC4" sourceRef="SendTask_ConfirmAuth" targetRef="IntermediateCatchEvent_ClubSelected" />
+    <bpmn:sequenceFlow id="Flow_PC5" sourceRef="IntermediateCatchEvent_ClubSelected" targetRef="ServiceTask_CheckClubAge" />
+    <bpmn:sequenceFlow id="Flow_PC6" sourceRef="ServiceTask_CheckClubAge" targetRef="ExclusiveGateway_ClubAgeOk" />
+    <bpmn:sequenceFlow id="Flow_PC_ClubAgeYes" name="Да" sourceRef="ExclusiveGateway_ClubAgeOk" targetRef="ExclusiveGateway_ClubMode" />
+    <bpmn:sequenceFlow id="Flow_PC_ClubAgeNo" name="Нет" sourceRef="ExclusiveGateway_ClubAgeOk" targetRef="SendTask_RejectClubAge" />
+    <bpmn:sequenceFlow id="Flow_PC7" sourceRef="SendTask_RejectClubAge" targetRef="EndEvent_ClubAgeDenied" />
+    <bpmn:sequenceFlow id="Flow_PC_Open" name="Открытый / по ссылке" sourceRef="ExclusiveGateway_ClubMode" targetRef="ExclusiveGateway_JoinMerge" />
+    <bpmn:sequenceFlow id="Flow_PC_Closed" name="Закрытый (из поиска)" sourceRef="ExclusiveGateway_ClubMode" targetRef="ServiceTask_CreateApplication" />
+    <bpmn:sequenceFlow id="Flow_PC8" sourceRef="ServiceTask_CreateApplication" targetRef="UserTask_ReviewApplication" />
+    <bpmn:sequenceFlow id="Flow_PC9" sourceRef="UserTask_ReviewApplication" targetRef="ExclusiveGateway_AppApproved" />
+    <bpmn:sequenceFlow id="Flow_PC_AppYes" name="Да" sourceRef="ExclusiveGateway_AppApproved" targetRef="ExclusiveGateway_JoinMerge" />
+    <bpmn:sequenceFlow id="Flow_PC_AppNo" name="Нет" sourceRef="ExclusiveGateway_AppApproved" targetRef="SendTask_NotifyAppRejected" />
+    <bpmn:sequenceFlow id="Flow_PC10" sourceRef="ExclusiveGateway_JoinMerge" targetRef="ServiceTask_GrantMembership" />
+    <bpmn:sequenceFlow id="Flow_PC11" sourceRef="ServiceTask_GrantMembership" targetRef="SendTask_NotifyJoined" />
+    <bpmn:sequenceFlow id="Flow_PC12" sourceRef="SendTask_NotifyJoined" targetRef="EndEvent_Joined" />
+    <bpmn:sequenceFlow id="Flow_PC13" sourceRef="SendTask_NotifyAppRejected" targetRef="EndEvent_AppRejected" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_BP02">
+    <bpmndi:BPMNPlane id="BPMNPlane_BP02" bpmnElement="Collaboration_BP02">
+
+      <bpmndi:BPMNShape id="Shape_Participant_User" bpmnElement="Participant_User" isHorizontal="true">
+        <dc:Bounds x="160" y="60" width="2260" height="250" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_StartEvent_UserStart" bpmnElement="StartEvent_UserStart">
+        <dc:Bounds x="215" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_Login" bpmnElement="UserTask_Login">
+        <dc:Bounds x="305" y="112" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_IntermediateCatchEvent_AuthStatus" bpmnElement="IntermediateCatchEvent_AuthStatus">
+        <dc:Bounds x="712" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_AuthPassed" bpmnElement="ExclusiveGateway_AuthPassed" isMarkerVisible="true">
+        <dc:Bounds x="805" y="125" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_UserAuthDenied" bpmnElement="EndEvent_UserAuthDenied">
+        <dc:Bounds x="812" y="232" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_SelectClub" bpmnElement="UserTask_SelectClub">
+        <dc:Bounds x="905" y="112" width="155" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_IntermediateCatchEvent_Decision" bpmnElement="IntermediateCatchEvent_Decision">
+        <dc:Bounds x="2042" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_ReadResult" bpmnElement="UserTask_ReadResult">
+        <dc:Bounds x="2135" y="112" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_UserEnd" bpmnElement="EndEvent_UserEnd">
+        <dc:Bounds x="2340" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Participant_PlatformClub" bpmnElement="Participant_PlatformClub" isHorizontal="true">
+        <dc:Bounds x="160" y="370" width="2260" height="580" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Lane_Platform" bpmnElement="Lane_Platform" isHorizontal="true">
+        <dc:Bounds x="190" y="370" width="2230" height="340" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Lane_ClubMod" bpmnElement="Lane_ClubMod" isHorizontal="true">
+        <dc:Bounds x="190" y="710" width="2230" height="240" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_StartEvent_LoginReceived" bpmnElement="StartEvent_LoginReceived">
+        <dc:Bounds x="362" y="452" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_CheckAge16" bpmnElement="ServiceTask_CheckAge16">
+        <dc:Bounds x="450" y="432" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_Age16Ok" bpmnElement="ExclusiveGateway_Age16Ok" isMarkerVisible="true">
+        <dc:Bounds x="655" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_RejectAge16" bpmnElement="SendTask_RejectAge16">
+        <dc:Bounds x="605" y="575" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_Age16Denied" bpmnElement="EndEvent_Age16Denied">
+        <dc:Bounds x="812" y="595" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_ConfirmAuth" bpmnElement="SendTask_ConfirmAuth">
+        <dc:Bounds x="765" y="432" width="145" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_IntermediateCatchEvent_ClubSelected" bpmnElement="IntermediateCatchEvent_ClubSelected">
+        <dc:Bounds x="965" y="452" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_CheckClubAge" bpmnElement="ServiceTask_CheckClubAge">
+        <dc:Bounds x="1055" y="432" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_ClubAgeOk" bpmnElement="ExclusiveGateway_ClubAgeOk" isMarkerVisible="true">
+        <dc:Bounds x="1255" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_RejectClubAge" bpmnElement="SendTask_RejectClubAge">
+        <dc:Bounds x="1205" y="575" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_ClubAgeDenied" bpmnElement="EndEvent_ClubAgeDenied">
+        <dc:Bounds x="1395" y="595" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_ClubMode" bpmnElement="ExclusiveGateway_ClubMode" isMarkerVisible="true">
+        <dc:Bounds x="1385" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_CreateApplication" bpmnElement="ServiceTask_CreateApplication">
+        <dc:Bounds x="1475" y="575" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_ReviewApplication" bpmnElement="UserTask_ReviewApplication">
+        <dc:Bounds x="1475" y="790" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_AppApproved" bpmnElement="ExclusiveGateway_AppApproved" isMarkerVisible="true">
+        <dc:Bounds x="1690" y="803" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_JoinMerge" bpmnElement="ExclusiveGateway_JoinMerge" isMarkerVisible="true">
+        <dc:Bounds x="1690" y="445" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_GrantMembership" bpmnElement="ServiceTask_GrantMembership">
+        <dc:Bounds x="1795" y="432" width="145" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_NotifyJoined" bpmnElement="SendTask_NotifyJoined">
+        <dc:Bounds x="1985" y="432" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_Joined" bpmnElement="EndEvent_Joined">
+        <dc:Bounds x="2195" y="452" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_NotifyAppRejected" bpmnElement="SendTask_NotifyAppRejected">
+        <dc:Bounds x="1795" y="575" width="155" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_AppRejected" bpmnElement="EndEvent_AppRejected">
+        <dc:Bounds x="2005" y="595" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U1" bpmnElement="Flow_U1">
+        <di:waypoint x="251" y="150" />
+        <di:waypoint x="305" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U2" bpmnElement="Flow_U2">
+        <di:waypoint x="455" y="150" />
+        <di:waypoint x="712" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U3" bpmnElement="Flow_U3">
+        <di:waypoint x="748" y="150" />
+        <di:waypoint x="805" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U_AuthYes" bpmnElement="Flow_U_AuthYes">
+        <di:waypoint x="855" y="150" />
+        <di:waypoint x="905" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U_AuthNo" bpmnElement="Flow_U_AuthNo">
+        <di:waypoint x="830" y="175" />
+        <di:waypoint x="830" y="232" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U4" bpmnElement="Flow_U4">
+        <di:waypoint x="1060" y="150" />
+        <di:waypoint x="2042" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U5" bpmnElement="Flow_U5">
+        <di:waypoint x="2078" y="150" />
+        <di:waypoint x="2135" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_U6" bpmnElement="Flow_U6">
+        <di:waypoint x="2285" y="150" />
+        <di:waypoint x="2340" y="150" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC1" bpmnElement="Flow_PC1">
+        <di:waypoint x="398" y="470" />
+        <di:waypoint x="450" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC2" bpmnElement="Flow_PC2">
+        <di:waypoint x="600" y="470" />
+        <di:waypoint x="655" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_Age16Yes" bpmnElement="Flow_PC_Age16Yes">
+        <di:waypoint x="705" y="470" />
+        <di:waypoint x="765" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_Age16No" bpmnElement="Flow_PC_Age16No">
+        <di:waypoint x="680" y="495" />
+        <di:waypoint x="680" y="575" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC3" bpmnElement="Flow_PC3">
+        <di:waypoint x="755" y="613" />
+        <di:waypoint x="812" y="613" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC4" bpmnElement="Flow_PC4">
+        <di:waypoint x="910" y="470" />
+        <di:waypoint x="965" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC5" bpmnElement="Flow_PC5">
+        <di:waypoint x="1001" y="470" />
+        <di:waypoint x="1055" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC6" bpmnElement="Flow_PC6">
+        <di:waypoint x="1205" y="470" />
+        <di:waypoint x="1255" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_ClubAgeYes" bpmnElement="Flow_PC_ClubAgeYes">
+        <di:waypoint x="1305" y="470" />
+        <di:waypoint x="1385" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_ClubAgeNo" bpmnElement="Flow_PC_ClubAgeNo">
+        <di:waypoint x="1280" y="495" />
+        <di:waypoint x="1280" y="575" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC7" bpmnElement="Flow_PC7">
+        <di:waypoint x="1355" y="613" />
+        <di:waypoint x="1395" y="613" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_Open" bpmnElement="Flow_PC_Open">
+        <di:waypoint x="1435" y="470" />
+        <di:waypoint x="1690" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_Closed" bpmnElement="Flow_PC_Closed">
+        <di:waypoint x="1410" y="495" />
+        <di:waypoint x="1410" y="540" />
+        <di:waypoint x="1550" y="540" />
+        <di:waypoint x="1550" y="575" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC8" bpmnElement="Flow_PC8">
+        <di:waypoint x="1550" y="651" />
+        <di:waypoint x="1550" y="790" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC9" bpmnElement="Flow_PC9">
+        <di:waypoint x="1625" y="828" />
+        <di:waypoint x="1690" y="828" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_AppYes" bpmnElement="Flow_PC_AppYes">
+        <di:waypoint x="1715" y="803" />
+        <di:waypoint x="1715" y="495" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC_AppNo" bpmnElement="Flow_PC_AppNo">
+        <di:waypoint x="1740" y="828" />
+        <di:waypoint x="1872" y="828" />
+        <di:waypoint x="1872" y="651" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC10" bpmnElement="Flow_PC10">
+        <di:waypoint x="1740" y="470" />
+        <di:waypoint x="1795" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC11" bpmnElement="Flow_PC11">
+        <di:waypoint x="1940" y="470" />
+        <di:waypoint x="1985" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC12" bpmnElement="Flow_PC12">
+        <di:waypoint x="2135" y="470" />
+        <di:waypoint x="2195" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_PC13" bpmnElement="Flow_PC13">
+        <di:waypoint x="1950" y="613" />
+        <di:waypoint x="2005" y="613" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_Login" bpmnElement="MessageFlow_Login">
+        <di:waypoint x="380" y="188" />
+        <di:waypoint x="380" y="452" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_AuthOk" bpmnElement="MessageFlow_AuthOk">
+        <di:waypoint x="837" y="432" />
+        <di:waypoint x="837" y="340" />
+        <di:waypoint x="730" y="340" />
+        <di:waypoint x="730" y="168" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_AuthDenied" bpmnElement="MessageFlow_AuthDenied">
+        <di:waypoint x="630" y="575" />
+        <di:waypoint x="630" y="340" />
+        <di:waypoint x="720" y="340" />
+        <di:waypoint x="720" y="166" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_SelectClub" bpmnElement="MessageFlow_SelectClub">
+        <di:waypoint x="983" y="188" />
+        <di:waypoint x="983" y="452" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_ClubAgeDenied" bpmnElement="MessageFlow_ClubAgeDenied">
+        <di:waypoint x="1230" y="575" />
+        <di:waypoint x="1230" y="340" />
+        <di:waypoint x="2050" y="340" />
+        <di:waypoint x="2050" y="166" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_Joined" bpmnElement="MessageFlow_Joined">
+        <di:waypoint x="2060" y="432" />
+        <di:waypoint x="2060" y="168" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_AppRejected" bpmnElement="MessageFlow_AppRejected">
+        <di:waypoint x="1920" y="575" />
+        <di:waypoint x="1920" y="535" />
+        <di:waypoint x="1960" y="535" />
+        <di:waypoint x="1960" y="340" />
+        <di:waypoint x="2070" y="340" />
+        <di:waypoint x="2070" y="166" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

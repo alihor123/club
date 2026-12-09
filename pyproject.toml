@@ -1,0 +1,70 @@
+[project]
+name = "club-platform"
+version = "0.1.0"
+description = "Модульный монолит платформы для клубов по интересам"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14,<2",
+    "fastapi>=0.115,<1",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic-settings>=2.7,<3",
+    "sqlalchemy>=2,<3",
+    "uvicorn[standard]>=0.34,<1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28,<1",
+    "import-linter>=2.3,<3",
+    "pytest>=8.3,<9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/club_platform"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.importlinter]
+root_package = "club_platform"
+
+[[tool.importlinter.contracts]]
+name = "Module dependency direction"
+type = "layers"
+layers = [
+    "club_platform.modules.reporting",
+    "club_platform.modules.meetings | club_platform.modules.chat | club_platform.modules.reviews",
+    "club_platform.modules.clubs",
+    "club_platform.modules.access",
+    "club_platform.modules.notifications",
+    "club_platform.modules.activity_log",
+]
+
+[[tool.importlinter.contracts]]
+name = "Module model ownership"
+type = "forbidden"
+source_modules = [
+    "club_platform.modules.reporting",
+    "club_platform.modules.meetings",
+    "club_platform.modules.chat",
+    "club_platform.modules.reviews",
+    "club_platform.modules.clubs",
+    "club_platform.modules.access",
+    "club_platform.modules.notifications",
+    "club_platform.modules.activity_log",
+]
+forbidden_modules = [
+    "club_platform.modules.reporting.models",
+    "club_platform.modules.meetings.models",
+    "club_platform.modules.chat.models",
+    "club_platform.modules.reviews.models",
+    "club_platform.modules.clubs.models",
+    "club_platform.modules.access.models",
+    "club_platform.modules.notifications.models",
+    "club_platform.modules.activity_log.models",
+]
+allow_indirect_imports = true
