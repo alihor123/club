@@ -1,0 +1,17 @@
+[Unit]
+Description=Очистка устаревших событий журнала действий
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=club
+Group=club
+WorkingDirectory=/opt/club
+EnvironmentFile=/etc/club/club.env
+ExecStart=/opt/club/.venv/bin/purge-old-activity-log
+TimeoutStartSec=5min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

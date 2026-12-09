@@ -7,6 +7,7 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -27,18 +28,95 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
-          enable-cache: true
+          enable-cache: false
       - name: Install dependencies
         run: uv sync --locked
+      - name: Build package
+        run: uv build
       - name: Check import boundaries
         run: uv run lint-imports
       - name: Apply migrations to a clean database
         run: uv run alembic upgrade head
       - name: Run unit and PostgreSQL integration tests
         run: uv run pytest
+      - name: Install systemd units for smoke check
+        run: |
+          sudo install -D -m 0644 deploy/club-activity-log-purge.service /etc/systemd/system/club-activity-log-purge.service
+          sudo install -D -m 0644 deploy/club-activity-log-purge.timer /etc/systemd/system/club-activity-log-purge.timer
+          sudo install -d -m 0755 /etc/club
+          printf 'DATABASE_URL=%s\n' "$DATABASE_URL" | sudo tee /etc/club/club.env >/dev/null
+          runner_user="$(id -un)"
+          runner_group="$(id -gn)"
+          sudo install -d -m 0755 /etc/systemd/system/club-activity-log-purge.service.d
+          sudo tee /etc/systemd/system/club-activity-log-purge.service.d/ci.conf >/dev/null <<EOF
+          [Service]
+          User=$runner_user
+          Group=$runner_group
+          WorkingDirectory=$GITHUB_WORKSPACE
+          EnvironmentFile=/etc/club/club.env
+          ProtectHome=false
+          ExecStart=
+          ExecStart=$GITHUB_WORKSPACE/.venv/bin/purge-old-activity-log
+          EOF
+          sudo systemctl daemon-reload
+          sudo systemctl enable --now club-activity-log-purge.timer
+          sudo systemctl cat club-activity-log-purge.service
+          sudo systemctl cat club-activity-log-purge.timer
+          sudo systemctl list-timers --all club-activity-log-purge.timer
+          next_run="$(sudo systemctl show club-activity-log-purge.timer -p NextElapseUSecRealtime --value)"
+          test -n "$next_run" && test "$next_run" != "0"
+          sudo systemctl show club-activity-log-purge.timer -p TimersCalendar --value | grep -F '*-*-* 03:30:00'
+          test "$(sudo systemctl show club-activity-log-purge.service -p TimeoutStartUSec --value)" = "5min"
+          systemd-analyze calendar '*-*-* 03:30:00'
+      - name: Run the systemd service against PostgreSQL
+        run: |
+          .venv/bin/python - <<'PY'
+          from datetime import datetime, timedelta, timezone
+
+          from sqlalchemy import text
+
+          from club_platform.database import get_engine
+
+          engine = get_engine()
+          with engine.begin() as connection:
+              connection.execute(text("DELETE FROM activity_log WHERE event_type LIKE 'ci-purge-smoke-%'"))
+              connection.execute(
+                  text("INSERT INTO activity_log (event_type, entity_type, entity_id, occurred_at) VALUES (:event_type, 'ci', 1, :occurred_at)"),
+                  [
+                      {
+                          "event_type": "ci-purge-smoke-old",
+                          "occurred_at": datetime.now(timezone.utc) - timedelta(days=1036),
+                      },
+                      {
+                          "event_type": "ci-purge-smoke-fresh",
+                          "occurred_at": datetime.now(timezone.utc) - timedelta(days=180),
+                      },
+                  ],
+              )
+          PY
+          sudo systemctl start club-activity-log-purge.service
+          test "$(sudo systemctl show club-activity-log-purge.service -p Result --value)" = "success"
+          sudo journalctl -u club-activity-log-purge.service -n 20 --no-pager
+          sudo journalctl -u club-activity-log-purge.service -n 20 --no-pager | grep -F 'deleted_rows=1'
+          .venv/bin/python - <<'PY'
+          from sqlalchemy import text
+
+          from club_platform.database import get_engine
+
+          with get_engine().connect() as connection:
+              counts = dict(
+                  connection.execute(
+                      text("SELECT event_type, count(*) FROM activity_log WHERE event_type LIKE 'ci-purge-smoke-%' GROUP BY event_type")
+                  ).all()
+              )
+          assert counts.get("ci-purge-smoke-old", 0) == 0, counts
+          assert counts.get("ci-purge-smoke-fresh", 0) == 1, counts
+          PY
       - name: Start API and check database health
         run: |
-          uv run uvicorn club_platform.main:app --host 127.0.0.1 --port 8000 &
+          .venv/bin/python -m uvicorn club_platform.main:app --host 127.0.0.1 --port 8000 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in {1..20}; do
             if curl --fail http://127.0.0.1:8000/health; then
               exit 0
