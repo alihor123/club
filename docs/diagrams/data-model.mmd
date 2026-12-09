@@ -1,0 +1,199 @@
+---
+title: Модель данных платформы для клубов по интересам
+config:
+  theme: neutral
+  layout: elk
+---
+erDiagram
+    USER_PROFILE["Профиль пользователя"] {
+        bigint id PK "Идентификатор пользователя"
+        varchar display_name "Отображаемое имя"
+        varchar avatar_url "Ссылка на аватар"
+        varchar gender "Пол для подбора, не ограничивает выбор"
+        date birth_date "Подтверждённая дата рождения (>= 16 лет)"
+        text bio "Сведения о себе"
+        text interests "Увлечения пользователя"
+        varchar notification_channel "Канал доставки (email / vk)"
+        varchar notification_target "Адрес email или VK user_id"
+        timestamp created_at "Дата и время регистрации"
+        timestamp updated_at "Дата последнего обновления"
+    }
+
+    EXTERNAL_ACCOUNT["Внешняя учётная запись"] {
+        bigint id PK "Идентификатор привязки"
+        bigint user_id FK "Владелец профиля"
+        varchar provider "Провайдер (vk_id / yandex_id)"
+        varchar external_id "Идентификатор у провайдера"
+        boolean age_verified "Возраст >= 16 подтверждён провайдером"
+        timestamp linked_at "Дата привязки"
+    }
+
+    USER_SYSTEM_ROLE["Системная роль пользователя"] {
+        bigint id PK "Идентификатор назначения"
+        bigint user_id FK "Пользователь"
+        varchar role_code "Роль (system_moderator / admin)"
+        bigint granted_by FK "Кто назначил (NULL при первичном создании)"
+        timestamp granted_at "Дата назначения"
+    }
+
+    CLUB["Клуб"] {
+        bigint id PK "Идентификатор клуба"
+        bigint creator_id FK "Создатель (владелец) клуба"
+        bigint approved_revision_id FK "Текущая опубликованная редакция"
+        varchar club_type "Тип (тематика) клуба"
+        varchar visibility "Режим (open / closed_search / closed_link)"
+        varchar invite_token UK "Токен доступа для клуба по ссылке"
+        smallint min_age "Минимальный возраст (>= 16)"
+        smallint max_age "Максимальный возраст (NULL без верхней границы)"
+        varchar status "Статус (draft / published / archived)"
+        timestamp created_at "Дата создания"
+        timestamp updated_at "Дата обновления"
+    }
+
+    CLUB_REVISION["Редакция сведений клуба"] {
+        bigint id PK "Идентификатор редакции"
+        bigint club_id FK "Клуб"
+        varchar title "Название клуба в редакции"
+        text description "Описание клуба в редакции"
+        varchar status "Статус (pending / approved / rejected / superseded)"
+        bigint submitted_by FK "Кто подал редакцию"
+        bigint reviewed_by FK "Модератор системы"
+        text review_comment "Комментарий модератора"
+        timestamp submitted_at "Время подачи"
+        timestamp reviewed_at "Время решения модератора"
+    }
+
+    CLUB_MEMBERSHIP["Членство в клубе"] {
+        bigint id PK "Идентификатор членства"
+        bigint club_id FK "Клуб"
+        bigint user_id FK "Пользователь"
+        varchar status "Статус (pending / active / rejected / left / removed)"
+        varchar club_role "Роль (member / organizer / club_moderator / creator)"
+        timestamp joined_at "Время вступления или заявки"
+        timestamp updated_at "Время изменения статуса или роли"
+    }
+
+    MEETING["Встреча клуба"] {
+        bigint id PK "Идентификатор встречи"
+        bigint club_id FK "Клуб"
+        bigint organizer_id FK "Организатор встречи"
+        bigint host_id FK "Ведущий встречи (отмечает посещение)"
+        varchar title "Название встречи"
+        text description "Описание встречи"
+        varchar format "Формат (offline / online)"
+        varchar location_or_url "Место проведения или ссылка"
+        timestamp starts_at "Дата и время начала"
+        timestamp ends_at "Плановое время окончания"
+        varchar status "Статус (scheduled / ongoing / finished / cancelled)"
+        timestamp finished_at "Фактическое время завершения"
+        timestamp cancelled_at "Время отмены"
+        timestamp created_at "Время создания"
+    }
+
+    MEETING_REGISTRATION["Запись на встречу"] {
+        bigint id PK "Идентификатор записи"
+        bigint meeting_id FK "Встреча"
+        bigint user_id FK "Участник"
+        varchar status "Статус (active / cancelled_by_user / removed_by_org / cancelled_meeting)"
+        boolean added_by_organizer "Добавлен организатором сверх очереди (Ф-20)"
+        bigint removed_by FK "Организатор, исключивший участника"
+        text removal_reason "Причина исключения (обязательна <= 24 ч и во время)"
+        timestamp registered_at "Время записи"
+        timestamp updated_at "Время изменения статуса"
+    }
+
+    MEETING_ATTENDANCE["Отметка посещения"] {
+        bigint id PK "Идентификатор отметки"
+        bigint meeting_id FK "Встреча"
+        bigint user_id FK "Посетивший участник"
+        bigint marked_by FK "Ведущий, поставивший отметку"
+        timestamp marked_at "Время отметки посещения"
+    }
+
+    CHAT_MESSAGE["Сообщение чата клуба"] {
+        bigint id PK "Идентификатор сообщения"
+        bigint club_id FK "Клуб"
+        bigint author_id FK "Автор сообщения"
+        text body "Текст сообщения (без вложений, О-7)"
+        boolean is_pinned "Закреплено организатором"
+        boolean is_deleted "Удалено (скрыто из чата)"
+        bigint deleted_by FK "Кто удалил сообщение"
+        timestamp created_at "Время отправки"
+        timestamp deleted_at "Время удаления"
+    }
+
+    CLUB_REVIEW["Отзыв о клубе"] {
+        bigint id PK "Идентификатор отзыва"
+        bigint club_id FK "Клуб"
+        bigint author_id FK "Автор отзыва"
+        smallint rating "Оценка от 1 до 5"
+        text body "Текст отзыва"
+        varchar status "Статус (pending / published / hidden / rejected)"
+        bigint moderated_by FK "Модератор системы"
+        timestamp created_at "Время создания"
+        timestamp moderated_at "Время модерации"
+    }
+
+    MODERATION_APPEAL["Жалоба или оспаривание"] {
+        bigint id PK "Идентификатор обращения"
+        varchar appeal_type "Тип (club_complaint / review_dispute)"
+        bigint club_id FK "Клуб (для жалобы на клуб)"
+        bigint review_id FK "Отзыв (для оспаривания отзыва)"
+        bigint reporter_id FK "Заявитель"
+        text reason "Причина жалобы или оспаривания"
+        varchar status "Статус (open / resolved / dismissed)"
+        bigint resolved_by FK "Модератор системы"
+        text resolution_note "Итог рассмотрения"
+        timestamp created_at "Время подачи"
+        timestamp resolved_at "Время закрытия"
+    }
+
+    NOTIFICATION_JOB["Задание уведомления"] {
+        bigint id PK "Идентификатор задания"
+        bigint recipient_id FK "Получатель"
+        varchar event_type "Тип события (Ф-30)"
+        varchar event_key "Ключ идемпотентности события"
+        varchar channel "Канал (email / vk)"
+        text payload "Текст и метаданные уведомления"
+        varchar status "Статус (queued / sent / retry / needs_review)"
+        smallint attempts "Число попыток доставки"
+        timestamp next_retry_at "Время следующей попытки"
+        boolean is_read "Прочитано во внутреннем списке (Д-3)"
+        text last_error "Текст последней ошибки доставки"
+        timestamp created_at "Время постановки в очередь"
+        timestamp sent_at "Время успешной доставки"
+    }
+
+    ACTIVITY_LOG["Запись журнала действий"] {
+        bigint id PK "Идентификатор записи"
+        varchar event_type "Тип события (registration / club_created / ...)"
+        bigint actor_id FK "Инициатор действия"
+        varchar entity_type "Тип объекта (club / meeting / review / ...)"
+        bigint entity_id "Идентификатор объекта"
+        text details "Краткие параметры события"
+        timestamp occurred_at "Время события (хранение <= 3 лет, НФ-5)"
+    }
+
+    USER_PROFILE ||--o{ EXTERNAL_ACCOUNT : "имеет привязку"
+    USER_PROFILE ||--o{ USER_SYSTEM_ROLE : "обладает ролью"
+    USER_PROFILE ||--o{ CLUB : "создаёт"
+    CLUB ||--o{ CLUB_REVISION : "имеет редакции"
+    CLUB |o--o| CLUB_REVISION : "опубликованная редакция"
+    USER_PROFILE |o--o{ CLUB_REVISION : "проверяет"
+    CLUB ||--o{ CLUB_MEMBERSHIP : "включает"
+    USER_PROFILE ||--o{ CLUB_MEMBERSHIP : "участвует"
+    CLUB ||--o{ MEETING : "проводит"
+    USER_PROFILE ||--o{ MEETING : "организует и ведёт"
+    MEETING ||--o{ MEETING_REGISTRATION : "содержит записи"
+    USER_PROFILE ||--o{ MEETING_REGISTRATION : "записывается"
+    MEETING ||--o{ MEETING_ATTENDANCE : "фиксирует посещения"
+    USER_PROFILE ||--o{ MEETING_ATTENDANCE : "посещает"
+    CLUB ||--o{ CHAT_MESSAGE : "имеет чат"
+    USER_PROFILE ||--o{ CHAT_MESSAGE : "отправляет сообщения"
+    CLUB ||--o{ CLUB_REVIEW : "получает отзывы"
+    USER_PROFILE ||--o{ CLUB_REVIEW : "оставляет отзывы"
+    CLUB |o--o{ MODERATION_APPEAL : "объект жалобы"
+    CLUB_REVIEW |o--o{ MODERATION_APPEAL : "объект оспаривания"
+    USER_PROFILE ||--o{ MODERATION_APPEAL : "подаёт обращение"
+    USER_PROFILE ||--o{ NOTIFICATION_JOB : "получает уведомления"
+    USER_PROFILE |o--o{ ACTIVITY_LOG : "инициирует события"

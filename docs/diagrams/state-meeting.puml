@@ -1,0 +1,45 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam linetype polyline
+
+title Диаграмма состояний встречи клуба (Ф-14 — Ф-22, Ф-33, Д-8, Д-9)
+
+state "Запланирована" as Scheduled
+Scheduled : Открыта запись участников клуба (Ф-16, Д-8)
+Scheduled : Доступен перенос расписания (Ф-14)
+Scheduled : Доступно добавление/исключение участников (Ф-19, Ф-20)
+
+state "Отменена" as Cancelled
+Cancelled : Записи участников переведены в cancelled (Д-9)
+Cancelled : Новая запись запрещена; уведомления отправлены (Ф-17, Ф-30)
+
+state "Идёт" as InProgress
+InProgress : Организатор может добавлять/исключать\nучастников с указанием причины (Ф-19, Ф-20)
+InProgress : Ведущий отмечает посещение (Ф-33)
+
+state "Завершена" as Completed
+Completed : Отображается в истории встреч клуба (Ф-22)
+Completed : Отметки посещения учтены в журнале активности (Ф-33, Ф-34)
+
+state "Завершена досрочно" as CompletedEarly
+CompletedEarly : Остановлена организатором до планового окончания (Ф-18)
+CompletedEarly : Отображается в истории встреч; посещения сохранены (Ф-22, Ф-33)
+
+[*] --> Scheduled : Организатор создал\nвстречу (Ф-14)
+
+Scheduled --> Scheduled : Перенос даты/времени\n[уведомление Ф-30]
+Scheduled --> Cancelled : Организатор отменил\nдо начала (Ф-17)
+Scheduled --> InProgress : Наступило время\nначала встречи
+
+InProgress --> Completed : Наступило плановое\nвремя окончания
+InProgress --> CompletedEarly : Организатор досрочно\nзавершил встречу (Ф-18)
+
+Cancelled --> [*]
+Completed --> [*]
+CompletedEarly --> [*]
+
+@enduml

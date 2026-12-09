@@ -1,0 +1,39 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+skinparam actorStyle awesome
+skinparam packageStyle rectangle
+skinparam linetype polyline
+
+title Варианты использования: отзывы, жалобы, модерация и администрирование (UC23–UC28)
+
+actor "Пользователь" as User
+actor "Участник клуба" as Member
+actor "Создатель" as Creator
+
+Member --|> User
+Creator --|> Member
+
+rectangle "Платформа для клубов по интересам:\nОтзывы, жалобы, модерация и администрирование" {
+    usecase "UC23. Оставить отзыв о клубе" as UC23
+    usecase "UC24. Подать жалобу на клуб" as UC24
+    usecase "UC25. Оспорить отзыв о клубе" as UC25
+    usecase "UC26. Проверить редакцию названия\nи описания клуба" as UC26
+    usecase "UC27. Рассмотреть отзыв, жалобу\nили оспаривание" as UC27
+    usecase "UC28. Управлять клубами и встречами\nв админ-панели" as UC28
+}
+
+actor "Модератор системы" as SysMod
+actor "Администратор" as Admin
+
+User -- UC24
+Member -- UC23
+Creator -- UC25
+
+UC26 -- SysMod
+UC27 -- SysMod
+UC28 -- Admin
+
+@enduml

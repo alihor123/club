@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_BP01"
+                  targetNamespace="http://clubs-platform.local/bpmn/BP01">
+
+  <bpmn:collaboration id="Collaboration_BP01">
+    <bpmn:participant id="Participant_Creator" name="Создатель" processRef="Process_Creator" />
+    <bpmn:participant id="Participant_PlatformMod" name="Платформа и модерация" processRef="Process_PlatformMod" />
+
+    <bpmn:messageFlow id="MessageFlow_Submit" name="Заявка на публикацию / правку" sourceRef="SendTask_SendModeration" targetRef="StartEvent_ModRequestReceived" />
+    <bpmn:messageFlow id="MessageFlow_NotifyApproved" name="Уведомление об одобрении" sourceRef="SendTask_NotifyApproved" targetRef="IntermediateCatchEvent_WaitDecision" />
+    <bpmn:messageFlow id="MessageFlow_NotifyRejected" name="Уведомление об отказе" sourceRef="SendTask_NotifyRejected" targetRef="IntermediateCatchEvent_WaitDecision" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_Creator" name="Действия создателя клуба" isExecutable="false">
+    <bpmn:startEvent id="StartEvent_CreatorStart" name="Потребность создать клуб или обновить текст">
+      <bpmn:outgoing>Flow_C1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="UserTask_SubmitClub" name="Заполнить данные клуба или правки названия и описания">
+      <bpmn:incoming>Flow_C1</bpmn:incoming>
+      <bpmn:outgoing>Flow_C2</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:sendTask id="SendTask_SendModeration" name="Отправить редакцию на модерацию">
+      <bpmn:incoming>Flow_C2</bpmn:incoming>
+      <bpmn:outgoing>Flow_C3</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:intermediateCatchEvent id="IntermediateCatchEvent_WaitDecision" name="Получено уведомление о решении">
+      <bpmn:incoming>Flow_C3</bpmn:incoming>
+      <bpmn:outgoing>Flow_C4</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_WaitDecision" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:userTask id="UserTask_ReviewDecision" name="Ознакомиться с результатом модерации">
+      <bpmn:incoming>Flow_C4</bpmn:incoming>
+      <bpmn:outgoing>Flow_C5</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:endEvent id="EndEvent_CreatorEnd" name="Процесс завершён">
+      <bpmn:incoming>Flow_C5</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_C1" sourceRef="StartEvent_CreatorStart" targetRef="UserTask_SubmitClub" />
+    <bpmn:sequenceFlow id="Flow_C2" sourceRef="UserTask_SubmitClub" targetRef="SendTask_SendModeration" />
+    <bpmn:sequenceFlow id="Flow_C3" sourceRef="SendTask_SendModeration" targetRef="IntermediateCatchEvent_WaitDecision" />
+    <bpmn:sequenceFlow id="Flow_C4" sourceRef="IntermediateCatchEvent_WaitDecision" targetRef="UserTask_ReviewDecision" />
+    <bpmn:sequenceFlow id="Flow_C5" sourceRef="UserTask_ReviewDecision" targetRef="EndEvent_CreatorEnd" />
+  </bpmn:process>
+
+  <bpmn:process id="Process_PlatformMod" name="Публикация и повторная модерация клуба" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_PlatformMod">
+      <bpmn:lane id="Lane_Platform" name="Платформа">
+        <bpmn:flowNodeRef>StartEvent_ModRequestReceived</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_SaveDraft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_PublishRevision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_NotifyApproved</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Published</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ServiceTask_RejectRevision</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>SendTask_NotifyRejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Moderator" name="Модератор системы">
+        <bpmn:flowNodeRef>UserTask_CheckText</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_IsCurrent</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>UserTask_OpenLatest</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ExclusiveGateway_Approved</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="StartEvent_ModRequestReceived" name="Получена редакция клуба">
+      <bpmn:outgoing>Flow_P1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_ModReq" />
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="ServiceTask_SaveDraft" name="Сохранить редакцию на проверке (прежние сведения остаются в каталоге)">
+      <bpmn:incoming>Flow_P1</bpmn:incoming>
+      <bpmn:outgoing>Flow_P2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:userTask id="UserTask_CheckText" name="Проверить название и описание клуба">
+      <bpmn:incoming>Flow_P2</bpmn:incoming>
+      <bpmn:incoming>Flow_P4</bpmn:incoming>
+      <bpmn:outgoing>Flow_P3</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_IsCurrent" name="Редакция актуальна?">
+      <bpmn:incoming>Flow_P3</bpmn:incoming>
+      <bpmn:outgoing>Flow_P_Outdated</bpmn:outgoing>
+      <bpmn:outgoing>Flow_P_Current</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="UserTask_OpenLatest" name="Получить уведомление об устаревшей карточке и открыть актуальную">
+      <bpmn:incoming>Flow_P_Outdated</bpmn:incoming>
+      <bpmn:outgoing>Flow_P4</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="ExclusiveGateway_Approved" name="Одобрена?">
+      <bpmn:incoming>Flow_P_Current</bpmn:incoming>
+      <bpmn:outgoing>Flow_P_Yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_P_No</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="ServiceTask_PublishRevision" name="Опубликовать новую редакцию в каталоге">
+      <bpmn:incoming>Flow_P_Yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_P5</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="SendTask_NotifyApproved" name="Уведомить создателя об одобрении">
+      <bpmn:incoming>Flow_P5</bpmn:incoming>
+      <bpmn:outgoing>Flow_P6</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_Published" name="Редакция опубликована">
+      <bpmn:incoming>Flow_P6</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="ServiceTask_RejectRevision" name="Отклонить редакцию (прежняя публикация сохраняется)">
+      <bpmn:incoming>Flow_P_No</bpmn:incoming>
+      <bpmn:outgoing>Flow_P7</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sendTask id="SendTask_NotifyRejected" name="Уведомить создателя об отказе">
+      <bpmn:incoming>Flow_P7</bpmn:incoming>
+      <bpmn:outgoing>Flow_P8</bpmn:outgoing>
+    </bpmn:sendTask>
+
+    <bpmn:endEvent id="EndEvent_Rejected" name="Редакция отклонена">
+      <bpmn:incoming>Flow_P8</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_P1" sourceRef="StartEvent_ModRequestReceived" targetRef="ServiceTask_SaveDraft" />
+    <bpmn:sequenceFlow id="Flow_P2" sourceRef="ServiceTask_SaveDraft" targetRef="UserTask_CheckText" />
+    <bpmn:sequenceFlow id="Flow_P3" sourceRef="UserTask_CheckText" targetRef="ExclusiveGateway_IsCurrent" />
+    <bpmn:sequenceFlow id="Flow_P_Outdated" name="Нет (отправлена новая правка)" sourceRef="ExclusiveGateway_IsCurrent" targetRef="UserTask_OpenLatest" />
+    <bpmn:sequenceFlow id="Flow_P4" sourceRef="UserTask_OpenLatest" targetRef="UserTask_CheckText" />
+    <bpmn:sequenceFlow id="Flow_P_Current" name="Да" sourceRef="ExclusiveGateway_IsCurrent" targetRef="ExclusiveGateway_Approved" />
+    <bpmn:sequenceFlow id="Flow_P_Yes" name="Да" sourceRef="ExclusiveGateway_Approved" targetRef="ServiceTask_PublishRevision" />
+    <bpmn:sequenceFlow id="Flow_P5" sourceRef="ServiceTask_PublishRevision" targetRef="SendTask_NotifyApproved" />
+    <bpmn:sequenceFlow id="Flow_P6" sourceRef="SendTask_NotifyApproved" targetRef="EndEvent_Published" />
+    <bpmn:sequenceFlow id="Flow_P_No" name="Нет" sourceRef="ExclusiveGateway_Approved" targetRef="ServiceTask_RejectRevision" />
+    <bpmn:sequenceFlow id="Flow_P7" sourceRef="ServiceTask_RejectRevision" targetRef="SendTask_NotifyRejected" />
+    <bpmn:sequenceFlow id="Flow_P8" sourceRef="SendTask_NotifyRejected" targetRef="EndEvent_Rejected" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_BP01">
+    <bpmndi:BPMNPlane id="BPMNPlane_BP01" bpmnElement="Collaboration_BP01">
+
+      <bpmndi:BPMNShape id="Shape_Participant_Creator" bpmnElement="Participant_Creator" isHorizontal="true">
+        <dc:Bounds x="160" y="60" width="1600" height="210" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_StartEvent_CreatorStart" bpmnElement="StartEvent_CreatorStart">
+        <dc:Bounds x="225" y="147" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_SubmitClub" bpmnElement="UserTask_SubmitClub">
+        <dc:Bounds x="315" y="127" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_SendModeration" bpmnElement="SendTask_SendModeration">
+        <dc:Bounds x="520" y="127" width="140" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_IntermediateCatchEvent_WaitDecision" bpmnElement="IntermediateCatchEvent_WaitDecision">
+        <dc:Bounds x="1397" y="147" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_ReviewDecision" bpmnElement="UserTask_ReviewDecision">
+        <dc:Bounds x="1485" y="127" width="140" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_CreatorEnd" bpmnElement="EndEvent_CreatorEnd">
+        <dc:Bounds x="1680" y="147" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Participant_PlatformMod" bpmnElement="Participant_PlatformMod" isHorizontal="true">
+        <dc:Bounds x="160" y="330" width="1600" height="560" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Lane_Platform" bpmnElement="Lane_Platform" isHorizontal="true">
+        <dc:Bounds x="190" y="330" width="1570" height="280" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Lane_Moderator" bpmnElement="Lane_Moderator" isHorizontal="true">
+        <dc:Bounds x="190" y="610" width="1570" height="280" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_StartEvent_ModRequestReceived" bpmnElement="StartEvent_ModRequestReceived">
+        <dc:Bounds x="572" y="452" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_SaveDraft" bpmnElement="ServiceTask_SaveDraft">
+        <dc:Bounds x="665" y="432" width="160" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_CheckText" bpmnElement="UserTask_CheckText">
+        <dc:Bounds x="670" y="645" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_IsCurrent" bpmnElement="ExclusiveGateway_IsCurrent" isMarkerVisible="true">
+        <dc:Bounds x="885" y="658" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_UserTask_OpenLatest" bpmnElement="UserTask_OpenLatest">
+        <dc:Bounds x="830" y="775" width="160" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ExclusiveGateway_Approved" bpmnElement="ExclusiveGateway_Approved" isMarkerVisible="true">
+        <dc:Bounds x="1030" y="658" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_PublishRevision" bpmnElement="ServiceTask_PublishRevision">
+        <dc:Bounds x="1140" y="360" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_NotifyApproved" bpmnElement="SendTask_NotifyApproved">
+        <dc:Bounds x="1340" y="360" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_Published" bpmnElement="EndEvent_Published">
+        <dc:Bounds x="1555" y="380" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ServiceTask_RejectRevision" bpmnElement="ServiceTask_RejectRevision">
+        <dc:Bounds x="1140" y="495" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_SendTask_NotifyRejected" bpmnElement="SendTask_NotifyRejected">
+        <dc:Bounds x="1340" y="495" width="150" height="76" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndEvent_Rejected" bpmnElement="EndEvent_Rejected">
+        <dc:Bounds x="1555" y="515" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_C1" bpmnElement="Flow_C1">
+        <di:waypoint x="261" y="165" />
+        <di:waypoint x="315" y="165" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_C2" bpmnElement="Flow_C2">
+        <di:waypoint x="465" y="165" />
+        <di:waypoint x="520" y="165" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_C3" bpmnElement="Flow_C3">
+        <di:waypoint x="660" y="165" />
+        <di:waypoint x="1397" y="165" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_C4" bpmnElement="Flow_C4">
+        <di:waypoint x="1433" y="165" />
+        <di:waypoint x="1485" y="165" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_C5" bpmnElement="Flow_C5">
+        <di:waypoint x="1625" y="165" />
+        <di:waypoint x="1680" y="165" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P1" bpmnElement="Flow_P1">
+        <di:waypoint x="608" y="470" />
+        <di:waypoint x="665" y="470" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P2" bpmnElement="Flow_P2">
+        <di:waypoint x="745" y="508" />
+        <di:waypoint x="745" y="645" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P3" bpmnElement="Flow_P3">
+        <di:waypoint x="820" y="683" />
+        <di:waypoint x="885" y="683" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P_Outdated" bpmnElement="Flow_P_Outdated">
+        <di:waypoint x="910" y="708" />
+        <di:waypoint x="910" y="775" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P4" bpmnElement="Flow_P4">
+        <di:waypoint x="830" y="813" />
+        <di:waypoint x="745" y="813" />
+        <di:waypoint x="745" y="721" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P_Current" bpmnElement="Flow_P_Current">
+        <di:waypoint x="935" y="683" />
+        <di:waypoint x="1030" y="683" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P_Yes" bpmnElement="Flow_P_Yes">
+        <di:waypoint x="1055" y="658" />
+        <di:waypoint x="1055" y="398" />
+        <di:waypoint x="1140" y="398" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P5" bpmnElement="Flow_P5">
+        <di:waypoint x="1290" y="398" />
+        <di:waypoint x="1340" y="398" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P6" bpmnElement="Flow_P6">
+        <di:waypoint x="1490" y="398" />
+        <di:waypoint x="1555" y="398" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P_No" bpmnElement="Flow_P_No">
+        <di:waypoint x="1080" y="683" />
+        <di:waypoint x="1105" y="683" />
+        <di:waypoint x="1105" y="533" />
+        <di:waypoint x="1140" y="533" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P7" bpmnElement="Flow_P7">
+        <di:waypoint x="1290" y="533" />
+        <di:waypoint x="1340" y="533" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Flow_P8" bpmnElement="Flow_P8">
+        <di:waypoint x="1490" y="533" />
+        <di:waypoint x="1555" y="533" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_Submit" bpmnElement="MessageFlow_Submit">
+        <di:waypoint x="590" y="203" />
+        <di:waypoint x="590" y="452" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_NotifyApproved" bpmnElement="MessageFlow_NotifyApproved">
+        <di:waypoint x="1415" y="360" />
+        <di:waypoint x="1415" y="183" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_MessageFlow_NotifyRejected" bpmnElement="MessageFlow_NotifyRejected">
+        <di:waypoint x="1415" y="495" />
+        <di:waypoint x="1415" y="465" />
+        <di:waypoint x="1520" y="465" />
+        <di:waypoint x="1520" y="300" />
+        <di:waypoint x="1425" y="300" />
+        <di:waypoint x="1425" y="180" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

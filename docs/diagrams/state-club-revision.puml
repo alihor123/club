@@ -1,0 +1,40 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam linetype polyline
+
+title Диаграмма состояний редакции и публикации клуба (Ф-9, Ф-12, Д-12)
+
+state "Черновик /\nНа первичной проверке" as InitialReview
+InitialReview : Создана первая редакция (status = pending)
+InitialReview : Клуб скрыт из каталога до одобрения (Ф-9)
+
+state "Отклонён\nдо публикации" as RejectedInitial
+RejectedInitial : Первичная редакция отклонена модератором
+RejectedInitial : Клуб не опубликован; доступна доработка
+
+state "Опубликован" as Published
+Published : Активная редакция отображается по режиму видимости (Ф-10)
+Published : Ожидающих правок нет
+
+state "Опубликован\n(правка на повторной проверке)" as ReModeration
+ReModeration : В каталоге сохраняются прежние название и описание (Ф-12)
+ReModeration : Ожидающая редакция в статусе pending (не более одной, Д-12)
+
+[*] --> InitialReview : Создатель создал клуб\n(Ф-7, Ф-8)
+
+InitialReview --> Published : Модератор системы одобрил\nназвание и описание (Ф-9)
+InitialReview --> RejectedInitial : Модератор системы\nотклонил редакцию
+
+RejectedInitial --> InitialReview : Создатель исправил\nи отправил повторно
+
+Published --> ReModeration : Создатель изменил\nназвание или описание (Ф-12)
+
+ReModeration --> ReModeration : Новая правка заменяет\nожидающую редакцию (Д-12)
+ReModeration --> Published : Модератор системы одобрил\n(активная редакция обновлена,\nуведомление Ф-30)
+ReModeration --> Published : Модератор системы отклонил\n(сохраняется прежняя версия)
+
+@enduml

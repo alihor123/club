@@ -1,0 +1,57 @@
+@startuml
+title Варианты использования: доступ, профиль, каталог и клубы (UC01–UC10)
+
+left to right direction
+skinparam linetype polyline
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+skinparam actorStyle awesome
+skinparam nodesep 25
+skinparam ranksep 70
+
+actor "Посетитель" as Guest
+actor "Пользователь" as User
+actor "Участник клуба" as Member
+actor "Модератор клуба" as ClubMod
+actor "Создатель" as Creator
+
+User -up-|> Guest
+Member -up-|> User
+ClubMod -up-|> Member
+Creator -up-|> Member
+
+rectangle "Платформа для клубов по интересам" {
+  package "Доступ и профиль" {
+    usecase "UC01. Войти или зарегистрироваться\nчерез внешний ID (VK ID, Яндекс ID)" as UC01
+    usecase "UC03. Просмотреть профиль\nпользователя" as UC03
+    usecase "UC04. Редактировать профиль\nи увлечения" as UC04
+    usecase "UC05. Получить подбор клубов" as UC05
+  }
+
+  package "Каталог и клубы" {
+    usecase "UC02. Просмотреть каталог\nи карточку клуба" as UC02
+    usecase "UC06. Вступить в открытый клуб\nили по ссылке" as UC06
+    usecase "UC07. Подать заявку\nв закрытый клуб" as UC07
+    usecase "UC08. Создать клуб и задать\nвозрастной диапазон" as UC08
+    usecase "UC09. Изменить настройки клуба\nи назначить модератора" as UC09
+    usecase "UC10. Управлять участниками\nи заявками клуба" as UC10
+  }
+}
+
+Guest --> UC01
+Guest --> UC02
+Guest --> UC03
+
+User --> UC04
+User --> UC05
+User --> UC08
+
+UC06 .up.> UC02 : <<extend>>
+UC07 .up.> UC02 : <<extend>>
+
+ClubMod --> UC10
+Creator --> UC09
+Creator --> UC10
+@enduml

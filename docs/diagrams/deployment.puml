@@ -1,0 +1,42 @@
+@startuml
+title Диаграмма развёртывания – Платформа для клубов по интересам
+
+skinparam linetype polyline
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+
+node "Устройство пользователя\n(ПК 24 дюйма / iPhone 16)" as client_node {
+  component "Браузер\n(React, TypeScript)" as browser
+}
+
+node "Сервер приложения (Linux)" as app_server {
+  component "Веб-сервер (HTTPS,\nстатика React)" as nginx
+  component "FastAPI приложение\n(Python, uvicorn)" as api
+  component "Фоновый воркер (Python):\nуведомления и очистка журнала" as worker
+  database "PostgreSQL 17" as pg
+}
+
+node "Хранилище резервных копий" as backup_node {
+  database "Архив резервных копий\n(ежемесячная полная +\nежедневные дельты, НФ-6)" as backup_storage
+}
+
+node "VK ID" as vkid <<внешняя система>>
+node "Яндекс ID" as yandexid <<внешняя система>>
+node "Почтовый сервер (SMTP)" as smtp <<внешняя система>>
+node "API ВКонтакте" as vkapi <<внешняя система>>
+
+browser --> nginx : HTTPS (порт 443)
+nginx --> api : HTTP (127.0.0.1:8000)
+api --> pg : TCP (127.0.0.1:5432)
+worker --> pg : TCP (127.0.0.1:5432)
+
+pg --> backup_storage : полная копия и дельты\nпо защищённому каналу
+worker ..> backup_storage : контроль статуса копий
+
+api --> vkid : OAuth 2.0 / HTTPS
+api --> yandexid : OAuth 2.0 / HTTPS
+worker --> smtp : SMTPS / STARTTLS
+worker --> vkapi : HTTPS (443)
+@enduml

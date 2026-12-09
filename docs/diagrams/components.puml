@@ -1,0 +1,69 @@
+@startuml
+title Диаграмма компонентов – Платформа для клубов по интересам
+
+skinparam linetype polyline
+skinparam componentStyle uml2
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam monochrome true
+skinparam defaultFontName Arial
+skinparam nodesep 35
+skinparam ranksep 45
+
+node "Браузер пользователя" {
+  component "Веб-интерфейс (React, TypeScript)\n4 вкладки: Клубы, Встречи, Чат, Профиль\nи административная панель" as browser
+}
+
+package "Серверное приложение (Python, FastAPI)" as webapp {
+  package "Прикладные модули" as app_modules {
+    component "Отчётность\n(только чтение)" as reporting
+    component "Встречи и посещаемость" as meetings
+    component "Чат клуба" as chat
+    component "Отзывы и модерация" as reviews
+    component "Клубы и членство" as clubs
+    component "Доступ и профили" as auth
+  }
+
+  package "Общие модули" as shared_modules {
+    component "Уведомления" as notifications
+    component "Журнал действий" as audit
+    note "Используются всеми прикладными модулями:\nпостановка уведомлений в очередь\nи запись событий в журнал" as n_shared
+  }
+}
+
+component "Фоновый воркер (Python)\nотправка очереди, очистка журнала > 3 лет" as worker
+database "PostgreSQL 17" as db
+database "Хранилище резервных копий" as backup
+
+component "VK ID" as vkid <<внешняя система>>
+component "Яндекс ID" as yandexid <<внешняя система>>
+component "Почтовый сервер (SMTP)" as smtp <<внешняя система>>
+component "API ВКонтакте" as vkapi <<внешняя система>>
+
+browser --> webapp : HTTPS (REST API / JSON)
+
+reporting ..> meetings : чтение
+reporting ..> clubs : чтение
+reporting ..> auth : чтение
+reporting ..> audit : чтение
+
+meetings --> clubs : роли и членство
+chat --> clubs : роли и членство
+reviews --> clubs : роли и членство
+clubs --> auth : профиль и возраст
+
+app_modules --> shared_modules : уведомления и журнал
+notifications --> audit : ошибки доставки
+
+webapp --> db : SQL (каждый модуль – свои таблицы)
+
+auth --> vkid : OAuth 2.0 (HTTPS)
+auth --> yandexid : OAuth 2.0 (HTTPS)
+
+worker --> notifications : запуск отправки пакета
+worker --> audit : очистка записей > 3 лет
+notifications --> smtp : email (Яндекс ID)
+notifications --> vkapi : ЛС (VK ID)
+
+db --> backup : полная копия раз в месяц\nи ежедневные дельты
+@enduml
